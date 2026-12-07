@@ -961,15 +961,15 @@ current `Params` row. Literal values: `nSkip_eq_0`, `nSkip_eq_1`, `nSkip_eq_3` (
 row) and `nSkip_eq_2_of_V463` (b5 row, `htV 2 = 463`). -/
 def N_SKIP (l : Nat) : Nat := skipEvalN (htW l - 2) (htL l) (htV l)
 
-/-- Signer-valid codewords on layers `0, 1, 3` (`L = 22, w = 43, V = 411`). -/
+/-- Signer-valid codewords on layers `0, 1, 3` (`L = 22, w = 43, V = 402`). -/
 abbrev N_SKIP_0 : Nat := 3361582507714912136833606296125863
 
-/-- Signer-valid codewords on layer `2` in the b5 row (`L = 21, w = 53, V = 463`). -/
-abbrev N_SKIP_2 : Nat := 3428585121719494216509086565968560
+/-- Signer-valid codewords on layer `2` (`L = 20, w = 66, V = 516`). -/
+abbrev N_SKIP_2 : Nat := 3366787555504774573884365808515330
 
 theorem nSkip_eq_2 : N_SKIP 2 = N_SKIP_2 := by decide +kernel
 
-theorem nSkip_eq_2_of_V517 (h : htV 2 = 517) : N_SKIP 2 = N_SKIP_2 := by
+theorem nSkip_eq_2_of_V516 (h : htV 2 = 516) : N_SKIP 2 = N_SKIP_2 := by
   unfold N_SKIP; rw [h]; decide +kernel
 
 theorem nSkip_eq_0 : N_SKIP 0 = N_SKIP_0 := by decide +kernel

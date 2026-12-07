@@ -11,7 +11,7 @@ Provides:
 3. Exact specification `divmodLimbs32_spec` of `CODE_divmod_limbs32` (`0x1c8c`, 16 insns,
    `8 + 8 * n` steps, `8 + 14 * n` cycles).
 4. Sub-buffer extraction helpers (`readBuffer_sub_raw`, `small_limb4_of_readBuffer`,
-   `small_limb3_of_readBuffer`).
+   `small_limb_of_readBuffer`).
 -/
 
 namespace ShrincsGolfCandidate.M167_2832.Machine.VfDivmodLimbsProof
@@ -183,34 +183,34 @@ theorem smallHeadRad_bounds (k : Nat) (hk : k < 11) :
 
 theorem smallHead_prod_val :
     smallHeadList.prod =
-      1090291 * 1090291 * 1315673 * 2012845 * 107 * 166 * 166 * 170 * 166 * 32 * 65536 := by
+      1090291 * 1090291 * 1339822 * 2012845 * 107 * 166 * 166 * 166 * 166 * 32 * 65536 := by
   decide +kernel
 
-theorem shrink_10 : 2 ^ 1416 ≤ smallHeadList.prod * 2 ^ (32 * 40) := by
+theorem shrink_10 : 2 ^ 1408 ≤ smallHeadList.prod * 2 ^ (32 * 40) := by
   rw [smallHead_prod_val]; decide +kernel
 
-theorem shrink_15 : 2 ^ 1416 ≤ (smallHeadList.prod * 191 ^ 5) * 2 ^ (32 * 39) := by
+theorem shrink_15 : 2 ^ 1408 ≤ (smallHeadList.prod * 191 ^ 5) * 2 ^ (32 * 39) := by
   rw [smallHead_prod_val]; decide +kernel
 
-theorem shrink_167_10 : 2 ^ 1416 ≤ (smallHeadList.prod * 191 ^ 5 * 153 ^ 40) * 2 ^ (32 * 30) := by
+theorem shrink_167_10 : 2 ^ 1408 ≤ (smallHeadList.prod * 191 ^ 5 * 153 ^ 40) * 2 ^ (32 * 30) := by
   rw [smallHead_prod_val]; decide +kernel
 
-theorem shrink_167_20 : 2 ^ 1416 ≤ (smallHeadList.prod * 191 ^ 5 * 153 ^ 80) * 2 ^ (32 * 21) := by
+theorem shrink_167_20 : 2 ^ 1408 ≤ (smallHeadList.prod * 191 ^ 5 * 153 ^ 80) * 2 ^ (32 * 21) := by
   rw [smallHead_prod_val]; decide +kernel
 
-theorem shrink_167_30 : 2 ^ 1416 ≤ (smallHeadList.prod * 191 ^ 5 * 153 ^ 120) * 2 ^ (32 * 12) := by
+theorem shrink_167_30 : 2 ^ 1408 ≤ (smallHeadList.prod * 191 ^ 5 * 153 ^ 120) * 2 ^ (32 * 12) := by
   rw [smallHead_prod_val]; decide +kernel
 
-theorem shrink_167_40 : 2 ^ 1416 ≤ (smallHeadList.prod * 191 ^ 5 * 153 ^ 160) * 2 ^ (32 * 3) := by
+theorem shrink_167_40 : 2 ^ 1408 ≤ (smallHeadList.prod * 191 ^ 5 * 153 ^ 160) * 2 ^ (32 * 3) := by
   rw [smallHead_prod_val]; decide +kernel
 
-theorem shrink_167_41 : 2 ^ 1416 ≤ (smallHeadList.prod * 191 ^ 5 * 153 ^ 164) * 2 ^ (32 * 2) := by
+theorem shrink_167_41 : 2 ^ 1408 ≤ (smallHeadList.prod * 191 ^ 5 * 153 ^ 164) * 2 ^ (32 * 2) := by
   rw [smallHead_prod_val]; decide +kernel
 
-theorem shrink_final : 2 ^ 1416 ≤ smallRadList.prod * 2 ^ 64 := by
+theorem shrink_final : 2 ^ 1408 ≤ smallRadList.prod * 2 ^ 64 := by
   rw [smallRadList_prod_eq]; decide +kernel
 
-theorem div_lt_of_lt_mul_le {v P B : Nat} (hv : v < 2 ^ 1416) (hP : 0 < P) (h : 2 ^ 1416 ≤ P * B) :
+theorem div_lt_of_lt_mul_le {v P B : Nat} (hv : v < 2 ^ 1408) (hP : 0 < P) (h : 2 ^ 1408 ≤ P * B) :
     v / P < B :=
   (Nat.div_lt_iff_lt_mul hP).mpr (by rw [Nat.mul_comm]; exact lt_of_lt_of_le hv h)
 
@@ -243,23 +243,6 @@ theorem small_limb_of_readBuffer {s : MachineState} {raw : Sig}
       show j + 8 * (2642 + 4 * k) = BIT_OFF_SMALL + (j + 32 * k) by
         unfold BIT_OFF_SMALL BIT_OFF_R2 REGION0_BYTES REGION1_BYTES REGION2_BYTES; omega]
   · simp only [hj, decide_false, Bool.false_and, show ¬(j < 8 * 4) by omega]
-
-theorem small_limb3_of_readBuffer {s : MachineState} {raw : Sig}
-    (hraw : readBuffer s 80 S_BYTES = raw) :
-    (readBuffer s 0xb52 1).toNat =
-      ((raw.extractLsb' BIT_OFF_SMALL SMALL_BITS).toNat / 2 ^ (32 * 44)) % 2 ^ 32 := by
-  have hsub := readBuffer_sub_raw hraw (2642 + 4 * 44) 1 (by unfold S_BYTES; omega)
-  rw [show (0xb52 : Nat) = 80 + (2642 + 4 * 44) by decide, hsub]
-  apply Nat.eq_of_testBit_eq; intro j
-  rw [BitVec.testBit_toNat, BitVec.getLsbD_extractLsb', Nat.testBit_mod_two_pow,
-    Nat.testBit_div_two_pow, Nat.add_comm, BitVec.testBit_toNat, BitVec.getLsbD_extractLsb']
-  by_cases hj : j < 8
-  · simp only [show j < 8 * 1 by omega, show j < 32 by omega, decide_true, Bool.true_and,
-      show j + 32 * 44 < SMALL_BITS by unfold SMALL_BITS SMALL_BYTES; omega,
-      show j + 8 * (2642 + 4 * 44) = BIT_OFF_SMALL + (j + 32 * 44) by
-        unfold BIT_OFF_SMALL BIT_OFF_R2 REGION0_BYTES REGION1_BYTES REGION2_BYTES; omega]
-  · simp only [show ¬(j < 8 * 1) by omega, decide_false, Bool.false_and,
-      show ¬(j + 32 * 44 < SMALL_BITS) by unfold SMALL_BITS SMALL_BYTES; omega, Bool.and_false]
 
 /-! ### `CODE_divmod_limbs32` (`0x1c8c`, 16 insns) -/
 

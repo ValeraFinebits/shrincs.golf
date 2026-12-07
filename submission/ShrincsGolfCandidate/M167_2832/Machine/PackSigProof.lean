@@ -5,7 +5,7 @@ import ShrincsGolfCandidate.M167_2832.Machine.SgPackSigHorner
 
 Proves `packSig_spec` (`SG_PC_pack_sig = 0x3104`, 237 insns, deterministic `Steps`, `cyc ≤ 55,000`):
 given `ParsedSigInMem s p` and `Encodable p`, `pack_sig` writes the exact 2,825-byte canonical
-signature `Codec.encodeSig p` into `[0x50, 0xb60)` (`readBuffer t 0x50 2819 = encodeSig p`).
+signature `Codec.encodeSig p` into `[0x50, 0xb60)` (`readBuffer t 0x50 2818 = encodeSig p`).
 -/
 
 namespace ShrincsGolfCandidate.M167_2832.Machine.PackSigProof
@@ -75,7 +75,7 @@ private theorem ofLimbs_testBit (ls : List Nat) (hok : FracCodec.LimbsOK ls) :
 
 private theorem encodeSig_byte_r3 (p : ParsedSig) (ls : List Nat) (hlen : ls.length = 45)
     (hok : FracCodec.LimbsOK ls) (hval : FracCodec.ofLimbs ls = FracCodec.encode smallRadList (smallDigitsOf p))
-    (b : Nat) (hb : b < 177) :
+    (b : Nat) (hb : b < 176) :
     (encodeSig p).extractLsb' (8 * (2642 + b)) 8 =
       (BitVec.ofNat 64 (ls.getD (b / 4) 0)).extractLsb' (8 * (b % 4)) 8 := by
   have hl_lt : ls.getD (b / 4) 0 < 2 ^ 32 := by
@@ -394,21 +394,21 @@ private theorem psMemStLast : psStLastSym.res.st.mem = [] := rfl
 
 private theorem ps_stlimbs_loop {image : Image} (hc : PackSigCode image) (p : ParsedSig)
     (ls : List Nat) (hval : FracCodec.ofLimbs ls = FracCodec.encode smallRadList (smallDigitsOf p)) :
-    ∀ (rem i : Nat), i + rem = 44 → rem > 0 →
+    ∀ (rem i : Nat), i + rem = 43 → rem > 0 →
     ∀ (s : MachineState),
       s.pc = SG_PC_pack_sig + 0x35c#64 →
       LimbsAt s ls →
       s.getReg .x8 = 0x50#64 + BitVec.ofNat 64 (2642 + 4 * i) →
       s.getReg .x9 = ADDR_SMALL_LIMBS + BitVec.ofNat 64 (8 * i) →
-      s.getReg .x18 = ADDR_SMALL_LIMBS + 352#64 →
+      s.getReg .x18 = ADDR_SMALL_LIMBS + 344#64 →
       SigBytesAt s p (2642 + 4 * i) →
       ∃ st t, Steps image s st st t ∧ st ≤ 35 * rem ∧
         t.pc = SG_PC_pack_sig + 0x378#64 ∧
-        t.getReg .x8 = 0x50#64 + BitVec.ofNat 64 2818 ∧
-        t.getReg .x9 = ADDR_SMALL_LIMBS + BitVec.ofNat 64 (8 * 44) ∧
+        t.getReg .x8 = 0x50#64 + BitVec.ofNat 64 2814 ∧
+        t.getReg .x9 = ADDR_SMALL_LIMBS + BitVec.ofNat 64 (8 * 43) ∧
         RegsPreserved (.x8 :: .x9 :: callerClob) s t ∧
         MemEqOutside [(0x50, 0xb60)] s t ∧
-        SigBytesAt t p 2818 := by
+        SigBytesAt t p 2814 := by
   intro rem; induction rem with
   | zero => intro _ _ hpos; omega
   | succ rem' ih =>
@@ -462,7 +462,7 @@ private theorem ps_stlimbs_loop {image : Image} (hc : PackSigCode image) (p : Pa
     have hs3sig : SigBytesAt s3 p (2642 + 4 * (i + 1)) := hs2sig.of_memEqOutside (by omega) (rs := []) (fun a _ => hs3m2 a) (by simp)
     cases rem' with
     | zero =>
-      have hi40 : i = 43 := by omega
+      have hi40 : i = 42 := by omega
       have hs3pc : s3.pc = base + 0x378#64 := by
         rw [SymState.toState_pc]; dsimp only [psStNextSym.res]
         rw [sgEval_ite_false (by dsimp only [CmpOp.eval, E.eval, BinOp.eval]; rw [(hs2pr .x9 (by decide)).trans h9, (hs2pr .x18 (by decide)).trans h18]; simp [BitVec.ult, ADDR_SMALL_LIMBS]; omega)]
@@ -490,7 +490,7 @@ private theorem ps_store_limbs_spec {image : Image} (hc : PackSigCode image) (p 
       t.pc = SG_PC_pack_sig + 0x388#64 ∧
       RegsPreserved (.x8 :: .x9 :: .x18 :: callerClob) s t ∧
       MemEqOutside [(0x50, 0xb60)] s t ∧
-      SigBytesAt t p 2819 := by
+      SigBytesAt t p 2818 := by
   set base := SG_PC_pack_sig
   have hstI := symRun_reloc psStInitSym psIndepStInit (CodeAt.sub hc.ps 211 4 (by decide)) s hpc (by trivial)
   set s1 := psStInitSym.res.st.toState s (psStInitSym.res.pc.eval s + ((base + 0x34c#64) - 0x1000#64))
@@ -499,7 +499,7 @@ private theorem ps_store_limbs_spec {image : Image} (hc : PackSigCode image) (p 
   have hs1pr : RegsPreserved [.x9, .x18] s s1 := regsPreserved_of_sym psPresStInit s _
   have hs1m : ∀ a, s1.getMem a = s.getMem a := SymState.memEq_of_nil psMemStInit s _
   obtain ⟨stL, s2, hstL, hstLLe, hs2pc, hs2_8, hs2_9, hs2pr1, hs2m1, hs2sig⟩ :=
-    ps_stlimbs_loop hc p ls hval 44 0 rfl (by decide) s1 hs1pc
+    ps_stlimbs_loop hc p ls hval 43 0 rfl (by decide) s1 hs1pc
       ⟨hls.1, hls.2.1, fun i hi => (hs1m _).trans (hls.2.2 i hi)⟩
       ((hs1pr .x8 (by simp)).trans h8) (by first | rfl | (rw [SymState.toState_getReg]; dsimp only [psStInitSym.res, RegFile.get, E.eval]; decide))
       (by first | rfl | (rw [SymState.toState_getReg]; dsimp only [psStInitSym.res, RegFile.get, E.eval]; decide))
@@ -507,8 +507,8 @@ private theorem ps_store_limbs_spec {image : Image} (hc : PackSigCode image) (p 
   have hs2pr : RegsPreserved (.x8 :: .x9 :: .x18 :: callerClob) s s2 :=
     (hs1pr.sgWeaken (by decide)).sgComp (hs2pr1.sgWeaken (by decide))
   have hs2m : MemEqOutside [(0x50, 0xb60)] s s2 := fun a ha => (hs2m1 a ha).trans (hs1m a)
-  have hs2ls41 : s2.getMem (ADDR_SMALL_LIMBS + BitVec.ofNat 64 (8 * 44)) = BitVec.ofNat 64 (ls.getD 44 0) :=
-    (hs2m _ (fun r hr => by simp at hr; subst hr; right; decide)).trans (hls.2.2 44 (by decide))
+  have hs2ls41 : s2.getMem (ADDR_SMALL_LIMBS + BitVec.ofNat 64 (8 * 43)) = BitVec.ofNat 64 (ls.getD 43 0) :=
+    (hs2m _ (fun r hr => by simp at hr; subst hr; right; decide)).trans (hls.2.2 43 (by decide))
   have hstA := symRun_reloc psStLastSym psIndepStLast (CodeAt.sub hc.ps 222 3 (by decide)) s2 hs2pc
     (by dsimp only [Result.obligs, Oblig.all, psStLastSym.res, Oblig.holds, Addr.eval, E.eval]; rw [hs2_9]; decide)
   set s3 := psStLastSym.res.st.toState s2 (psStLastSym.res.pc.eval s2 + ((base + 0x378#64) - 0x1000#64))
@@ -518,7 +518,7 @@ private theorem ps_store_limbs_spec {image : Image} (hc : PackSigCode image) (p 
   have hs3m2 : ∀ a, s3.getMem a = s2.getMem a := SymState.memEq_of_nil psMemStLast s2 _
   obtain ⟨t, hstS, htpc, htpr3, htm3, htb, htbo⟩ :=
     ps_call_store_le_bytes hc 225 0xde9fe0ef#32 0x1fede8#21 rfl rfl (by decide) s3 hs3pc
-      (0x50#64 + BitVec.ofNat 64 2818) (BitVec.ofNat 64 (ls.getD 44 0)) 1 (by decide) (by decide) (by decide) (by decide)
+      (0x50#64 + BitVec.ofNat 64 2814) (BitVec.ofNat 64 (ls.getD 43 0)) 4 (by decide) (by decide) (by decide) (by decide)
       (by rw [SymState.toState_getReg]; dsimp only [psStLastSym.res, RegFile.get, E.eval, BinOp.eval]; exact hs2_8)
       (by rw [SymState.toState_getReg]; dsimp only [psStLastSym.res, RegFile.get, E.eval, Addr.eval]; rw [hs2_9]; exact hs2ls41)
       (by rw [SymState.toState_getReg]; rfl)
@@ -526,20 +526,20 @@ private theorem ps_store_limbs_spec {image : Image} (hc : PackSigCode image) (p 
     htpc, hs2pr.sgComp ((hs3pr2.sgWeaken (by decide)).sgComp (htpr3.sgWeaken (by decide))),
     hs2m.trans (fun a ha => (htm3 a ha).trans (hs3m2 a)), ?_⟩
   intro k hk
-  by_cases hk1 : k < 2818
+  by_cases hk1 : k < 2814
   · rw [htbo _ (fun b hb heq => by have := congrArg BitVec.toNat heq; simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at this; omega)]
     unfold MachineState.getByte; rw [hs3m2]; exact hs2sig k hk1
-  · set r := k - 2818
-    have hkeq : 0x50#64 + BitVec.ofNat 64 k = (0x50#64 + BitVec.ofNat 64 2818) + BitVec.ofNat 64 r := by
-      rw [BitVec.add_assoc]; exact congrArg (0x50#64 + ·) (by rw [bv_ofNat_add, show 2818 + r = k by omega])
-    rw [hkeq, htb r (by omega), show k = 2642 + (176 + r) by omega,
-      encodeSig_byte_r3 p ls hls.1 hls.2.1 hval (176 + r) (by omega),
-      show (176 + r) / 4 = 44 by omega, show (176 + r) % 4 = r by omega]
+  · set r := k - 2814
+    have hkeq : 0x50#64 + BitVec.ofNat 64 k = (0x50#64 + BitVec.ofNat 64 2814) + BitVec.ofNat 64 r := by
+      rw [BitVec.add_assoc]; exact congrArg (0x50#64 + ·) (by rw [bv_ofNat_add, show 2814 + r = k by omega])
+    rw [hkeq, htb r (by omega), show k = 2642 + (172 + r) by omega,
+      encodeSig_byte_r3 p ls hls.1 hls.2.1 hval (172 + r) (by omega),
+      show (172 + r) / 4 = 43 by omega, show (172 + r) % 4 = r by omega]
 
-theorem readBuffer_of_sigBytesAt {t : MachineState} {p : ParsedSig} (hsig : SigBytesAt t p 2819) :
-    readBuffer t 0x50 2819 = encodeSig p := by
+theorem readBuffer_of_sigBytesAt {t : MachineState} {p : ParsedSig} (hsig : SigBytesAt t p 2818) :
+    readBuffer t 0x50 2818 = encodeSig p := by
   apply BitVec.eq_of_getLsbD_eq; intro i hi
-  rw [readBuffer_getLsbD t 0x50 2819 i hi]
+  rw [readBuffer_getLsbD t 0x50 2818 i hi]
   have haddr : BitVec.ofNat 64 (0x50 + i / 8) = 0x50#64 + BitVec.ofNat 64 (i / 8) := by
     apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
   rw [haddr, hsig (i / 8) (by omega), BitVec.getLsbD_extractLsb']
@@ -557,7 +557,7 @@ theorem packSig_spec {image : Image} (hc : PackSigCode image) (p : ParsedSig) (h
       t.pc = s.getReg .x1 &&& ~~~1#64 ∧
       RegsPreserved callerClob s t ∧
       MemEqOutside (packSigRange sp) s t ∧
-      readBuffer t 0x50 2819 = encodeSig p := by
+      readBuffer t 0x50 2818 = encodeSig p := by
   have hroLo : RODATA_LO = 0xfff5c0 := rfl
   -- 1. Prologue (`0..9`)
   obtain ⟨s1, hst1, hs1pc, hs1_2, hs1pr, hs1m, hs1fr⟩ := ps_prologue hc.ps sp hsp8 hspLo hspHi s hpc hsp
@@ -619,16 +619,16 @@ theorem packSig_spec {image : Image} (hc : PackSigCode image) (p : ParsedSig) (h
     htpc, htpr, hmAll, readBuffer_of_sigBytesAt (hs5sig.of_memEqOutside (by decide) (rs := []) (fun a _ => htm6 a) (by simp))⟩
 
 private theorem ps_stlimbs_loop_any {image : Image} (hc : PackSigCode image) :
-    ∀ (rem i : Nat), i + rem = 44 → rem > 0 →
+    ∀ (rem i : Nat), i + rem = 43 → rem > 0 →
     ∀ (s : MachineState),
       s.pc = SG_PC_pack_sig + 0x35c#64 →
       s.getReg .x8 = 0x50#64 + BitVec.ofNat 64 (2642 + 4 * i) →
       s.getReg .x9 = ADDR_SMALL_LIMBS + BitVec.ofNat 64 (8 * i) →
-      s.getReg .x18 = ADDR_SMALL_LIMBS + 352#64 →
+      s.getReg .x18 = ADDR_SMALL_LIMBS + 344#64 →
       ∃ st t, Steps image s st st t ∧ st ≤ 35 * rem ∧
         t.pc = SG_PC_pack_sig + 0x378#64 ∧
-        t.getReg .x8 = 0x50#64 + BitVec.ofNat 64 2818 ∧
-        t.getReg .x9 = ADDR_SMALL_LIMBS + BitVec.ofNat 64 (8 * 44) ∧
+        t.getReg .x8 = 0x50#64 + BitVec.ofNat 64 2814 ∧
+        t.getReg .x9 = ADDR_SMALL_LIMBS + BitVec.ofNat 64 (8 * 43) ∧
         RegsPreserved (.x8 :: .x9 :: callerClob) s t ∧
         MemEqOutside [(0x50, 0xb60)] s t := by
   intro rem; induction rem with
@@ -671,7 +671,7 @@ private theorem ps_stlimbs_loop_any {image : Image} (hc : PackSigCode image) :
       rw [(hs2pr .x9 (by decide)).trans h9, BitVec.add_assoc]; exact congrArg (ADDR_SMALL_LIMBS + ·) (by rw [show (8#64 : Word) = BitVec.ofNat 64 8 from rfl, bv_ofNat_add, show 8 * i + 8 = 8 * (i + 1) by omega])
     cases rem' with
     | zero =>
-      have hi40 : i = 43 := by omega
+      have hi40 : i = 42 := by omega
       have hs3pc : s3.pc = base + 0x378#64 := by
         rw [SymState.toState_pc]; dsimp only [psStNextSym.res]
         rw [sgEval_ite_false (by dsimp only [CmpOp.eval, E.eval, BinOp.eval]; rw [(hs2pr .x9 (by decide)).trans h9, (hs2pr .x18 (by decide)).trans h18]; simp [BitVec.ult, ADDR_SMALL_LIMBS]; omega)]
@@ -703,7 +703,7 @@ private theorem ps_store_limbs_any {image : Image} (hc : PackSigCode image)
   have hs1pr : RegsPreserved [.x9, .x18] s s1 := regsPreserved_of_sym psPresStInit s _
   have hs1m : ∀ a, s1.getMem a = s.getMem a := SymState.memEq_of_nil psMemStInit s _
   obtain ⟨stL, s2, hstL, hstLLe, hs2pc, hs2_8, hs2_9, hs2pr1, hs2m1⟩ :=
-    ps_stlimbs_loop_any hc 44 0 rfl (by decide) s1 hs1pc ((hs1pr .x8 (by simp)).trans h8) rfl rfl
+    ps_stlimbs_loop_any hc 43 0 rfl (by decide) s1 hs1pc ((hs1pr .x8 (by simp)).trans h8) rfl rfl
   have hs2pr : RegsPreserved (.x8 :: .x9 :: .x18 :: callerClob) s s2 := (hs1pr.sgWeaken (by decide)).sgComp (hs2pr1.sgWeaken (by decide))
   have hs2m : MemEqOutside [(0x50, 0xb60)] s s2 := fun a ha => (hs2m1 a ha).trans (hs1m a)
   have hstA := symRun_reloc psStLastSym psIndepStLast (CodeAt.sub hc.ps 222 3 (by decide)) s2 hs2pc
@@ -715,7 +715,7 @@ private theorem ps_store_limbs_any {image : Image} (hc : PackSigCode image)
   have hs3m2 : ∀ a, s3.getMem a = s2.getMem a := SymState.memEq_of_nil psMemStLast s2 _
   obtain ⟨t, hstS, htpc, htpr3, htm3, _, _⟩ :=
     ps_call_store_le_bytes hc 225 0xde9fe0ef#32 0x1fede8#21 rfl rfl (by decide) s3 hs3pc
-      (0x50#64 + BitVec.ofNat 64 2818) (s3.getReg .x11) 1 (by decide) (by decide) (by decide) (by decide)
+      (0x50#64 + BitVec.ofNat 64 2814) (s3.getReg .x11) 4 (by decide) (by decide) (by decide) (by decide)
       (by rw [SymState.toState_getReg]; dsimp only [psStLastSym.res, RegFile.get, E.eval, BinOp.eval]; exact hs2_8) rfl
       (by rw [SymState.toState_getReg]; rfl)
   exact ⟨_, t, ((hstI.trans hstL).trans hstA).trans hstS, by dsimp only [psStInitSym.res, psStLastSym.res]; omega,
@@ -732,7 +732,7 @@ theorem packSig_spec_cond {image : Image} (hc : PackSigCode image) (p : ParsedSi
       t.pc = s.getReg .x1 &&& ~~~1#64 ∧
       RegsPreserved callerClob s t ∧
       MemEqOutside (packSigRange sp) s t ∧
-      (Encodable p → readBuffer t 0x50 2819 = encodeSig p) := by
+      (Encodable p → readBuffer t 0x50 2818 = encodeSig p) := by
   by_cases hp : Encodable p
   · obtain ⟨st, cyc, t, hst, hstL, hcycL, htpc, htpr, htm, hbuf⟩ := packSig_spec hc p hp sp hsp8 hspLo hspHi s hpc hsp hro hpm
     exact ⟨st, cyc, t, hst, hstL, hcycL, htpc, htpr, htm, fun _ => hbuf⟩
