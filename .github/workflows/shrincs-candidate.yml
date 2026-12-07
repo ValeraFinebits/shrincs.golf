@@ -18,8 +18,11 @@ jobs:
     env:
       SHRINCS_CONTRACT: b82af2944de86a84d2d9b6b57ef033a91ee2b9ab
       SHRINCS_ROOT: /srv/sig-benchmark
-      SHRINCS_RESULTS: ${{ runner.temp }}/shrincs-candidate
     steps:
+      - name: Set the results directory
+        shell: bash
+        run: printf 'SHRINCS_RESULTS=%s/shrincs-candidate\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+
       - name: Check out the trusted contract
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -170,7 +173,7 @@ jobs:
           PY
 
       - name: Collect the verifier report
-        if: always()
+        if: always() && env.SHRINCS_RESULTS != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -186,7 +189,7 @@ jobs:
           fi
 
       - name: Upload the verification artifacts
-        if: always()
+        if: always() && env.SHRINCS_RESULTS != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: shrincs-${{ github.sha }}
