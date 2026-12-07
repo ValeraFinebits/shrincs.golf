@@ -1,0 +1,194 @@
+name: SHRINCS candidate verification
+
+on:
+  push:
+    branches:
+      - 'candidate/**'
+    paths:
+      - 'submission/**'
+      - '.github/workflows/shrincs-candidate.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 360
+    env:
+      SHRINCS_CONTRACT: b82af2944de86a84d2d9b6b57ef033a91ee2b9ab
+      SHRINCS_ROOT: /srv/sig-benchmark
+      SHRINCS_RESULTS: ${{ runner.temp }}/shrincs-candidate
+    steps:
+      - name: Check out the trusted contract
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Layr-Labs/shrincs.golf
+          ref: ${{ env.SHRINCS_CONTRACT }}
+          path: shrincs-upstream
+          persist-credentials: false
+
+      - name: Check out the exact candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: shrincs-candidate
+          persist-credentials: false
+
+      - name: Confirm and install the submission
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$SHRINCS_RESULTS"
+          trusted="$GITHUB_WORKSPACE/shrincs-upstream"
+          candidate="$GITHUB_WORKSPACE/shrincs-candidate"
+          test "$(git -C "$trusted" rev-parse HEAD)" = "$SHRINCS_CONTRACT"
+          test "$(git -C "$candidate" rev-parse HEAD)" = "$GITHUB_SHA"
+          tree="$(git -C "$candidate" rev-parse "$GITHUB_SHA:submission")"
+          if [[ "$GITHUB_REF_NAME" == candidate/604-control ]]; then
+            test "$tree" = 1135449e1717d3bc750dd4fe301ce007d4fe1172
+          fi
+
+          stage="$(mktemp -d "$RUNNER_TEMP/shrincs-submission.XXXXXX")"
+          git -C "$candidate" archive "$GITHUB_SHA" submission | tar -xf - -C "$stage"
+          python3 "$trusted/verifier/check_submission.py" "$stage/submission"
+          python3 - "$candidate" "$stage" "$tree" <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          repo, root, tree = sys.argv[1:]
+          stage = Path(root)
+          revision = os.environ["GITHUB_SHA"]
+          object_format = subprocess.check_output(
+              ["git", "-C", repo, "rev-parse", "--show-object-format"],
+              text=True,
+          ).strip()
+          leaves = subprocess.check_output(
+              ["git", "-C", repo, "ls-tree", "-rz", revision, "submission"]
+          )
+          claimed_paths = set()
+          manifest = []
+          for row in leaves.split(b"\0"):
+              if not row:
+                  continue
+              header, raw_path = row.split(b"\t", 1)
+              mode, kind, expected = header.decode("ascii").split()
+              path = raw_path.decode("ascii")
+              if kind != "blob" or mode not in {"100644", "100755"}:
+                  raise SystemExit(f"Unexpected Git entry: {path}")
+              content = (stage / path).read_bytes()
+              git_object = b"blob " + str(len(content)).encode() + b"\0" + content
+              if hashlib.new(object_format, git_object).hexdigest() != expected:
+                  raise SystemExit(f"Archive changed Git content: {path}")
+              claimed_paths.add(path)
+              manifest.append(f"{hashlib.sha256(content).hexdigest()}  {path}")
+          extracted_paths = {
+              file.relative_to(stage).as_posix()
+              for file in (stage / "submission").rglob("*")
+              if file.is_file()
+          }
+          if not claimed_paths or claimed_paths != extracted_paths:
+              raise SystemExit("The archive must contain exactly the committed submission files.")
+          results = Path(os.environ["SHRINCS_RESULTS"])
+          data = ("\n".join(sorted(manifest)) + "\n").encode("ascii")
+          (results / "submission.sha256").write_bytes(data)
+          (results / "source.json").write_text(json.dumps({
+              "candidateCommit": revision,
+              "contractCommit": os.environ["SHRINCS_CONTRACT"],
+              "submissionTree": tree,
+              "submissionManifestSha256": hashlib.sha256(data).hexdigest(),
+          }, indent=2) + "\n")
+          PY
+
+          free -h
+          df -h /srv "$RUNNER_TEMP"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends apparmor build-essential golang-go zstd
+          mv -T -- "$trusted/submission" "$stage/upstream-submission"
+          mv -T -- "$stage/submission" "$trusted/submission"
+          (cd "$trusted" && sha256sum --quiet --strict --check "$SHRINCS_RESULTS/submission.sha256")
+          sudo mv -T -- "$trusted" "$SHRINCS_ROOT"
+          sudo bash "$SHRINCS_ROOT/scripts/vm-setup.sh"
+
+      - name: Install trusted tools and test Linux isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SHRINCS_ROOT"
+          judge=(sudo -u sig -H env "XDG_RUNTIME_DIR=/run/user/$(id -u sig)" "PATH=/srv/sig/.elan/bin:/usr/local/bin:/usr/bin:/bin")
+          "${judge[@]}" bash scripts/setup.sh
+          "${judge[@]}" python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          sys.path.insert(0, "verifier")
+          from verify import linux_command, linux_preflight, tools_env
+
+          root = Path.cwd()
+          tools = tools_env(root)
+          linux_preflight(tools)
+          command, environment = linux_command(["/usr/bin/true"], root, tools, [])
+          subprocess.run(command, env=environment, check=True, timeout=60)
+          print("Stock verifier isolation passed.")
+          PY
+
+      - name: Run stock verification and check the score
+        shell: bash
+        timeout-minutes: 330
+        run: |
+          set -euo pipefail
+          cd "$SHRINCS_ROOT"
+          sha256sum --quiet --strict --check "$SHRINCS_RESULTS/submission.sha256"
+          judge=(sudo -u sig -H env "XDG_RUNTIME_DIR=/run/user/$(id -u sig)" "PATH=/srv/sig/.elan/bin:/usr/local/bin:/usr/bin:/bin")
+          { time "${judge[@]}" python3 scripts/run.py; } 2>&1 | tee "$SHRINCS_RESULTS/run.log"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          result = json.loads(Path("scripts/score.json").read_text())
+          claim = json.loads(Path("submission/claim.json").read_text())
+          expected = {
+              "signatureBytes": claim["S"],
+              "algorithmBytes": claim["A"],
+              "verificationCycles": claim["C"],
+              "contractCommit": os.environ["SHRINCS_CONTRACT"],
+              "verified": True,
+          }
+          metrics = result["metrics"]
+          if not all(metrics.get(name) == value for name, value in expected.items()):
+              raise SystemExit(f"Unexpected metrics: {metrics}")
+          if os.environ["GITHUB_REF_NAME"] == "candidate/2822":
+              if claim["S"] != 2822 or claim["C"] > 564400:
+                  raise SystemExit("The candidate must claim 2,822 bytes and at most 564,400 cycles.")
+          print(json.dumps(result, indent=2))
+          PY
+
+      - name: Collect the verifier report
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$SHRINCS_RESULTS"
+          if sudo test -f "$SHRINCS_ROOT/scripts/score.json"; then
+            sudo cat "$SHRINCS_ROOT/scripts/score.json" > "$SHRINCS_RESULTS/score.json"
+          fi
+          if sudo test -d "$SHRINCS_ROOT/.work"; then
+            sudo find "$SHRINCS_ROOT/.work" -maxdepth 2 -name verify.log -type f -print0 |
+              while IFS= read -r -d '' log; do
+                sudo cat "$log" > "$SHRINCS_RESULTS/verify.log"
+              done
+          fi
+
+      - name: Upload the verification artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: shrincs-${{ github.sha }}
+          path: ${{ env.SHRINCS_RESULTS }}/
+          if-no-files-found: ignore
