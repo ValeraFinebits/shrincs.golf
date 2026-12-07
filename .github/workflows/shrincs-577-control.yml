@@ -1,0 +1,120 @@
+name: 'SHRINCS #577 control'
+
+on:
+  push:
+    branches:
+      - 'test'
+    paths:
+      - '.github/workflows/shrincs-577-control.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 360
+    env:
+      SHRINCS_REVISION: b058d4ce2a4cf4c677c3d9ffac51238ec8192bda
+      SHRINCS_ROOT: /srv/sig-benchmark
+    steps:
+      - name: Check out the published submission and verifier
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Layr-Labs/shrincs.golf
+          ref: ${{ env.SHRINCS_REVISION }}
+          path: shrincs-upstream
+          persist-credentials: false
+
+      - name: Prepare the unprivileged verifier user
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/shrincs-577"
+          free -h
+          df -h /srv "$RUNNER_TEMP"
+
+          source_dir="$GITHUB_WORKSPACE/shrincs-upstream"
+          test "$(git -C "$source_dir" rev-parse HEAD)" = "$SHRINCS_REVISION"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends apparmor build-essential golang-go zstd
+          sudo mv -T -- "$source_dir" "$SHRINCS_ROOT"
+          sudo bash "$SHRINCS_ROOT/scripts/vm-setup.sh"
+
+      - name: Install trusted tools and test Linux isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SHRINCS_ROOT"
+          judge=(sudo -u sig -H env "XDG_RUNTIME_DIR=/run/user/$(id -u sig)" "PATH=/srv/sig/.elan/bin:/usr/local/bin:/usr/bin:/bin")
+          "${judge[@]}" bash scripts/setup.sh
+          "${judge[@]}" python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          sys.path.insert(0, "verifier")
+          from verify import linux_command, linux_preflight, tools_env
+
+          root = Path.cwd()
+          tools = tools_env(root)
+          linux_preflight(tools)
+          command, environment = linux_command(["/usr/bin/true"], root, tools, [])
+          subprocess.run(command, env=environment, check=True, timeout=60)
+          print("Stock verifier isolation passed.")
+          PY
+
+          df -h "$SHRINCS_ROOT"
+
+      - name: Verify the published #577 control
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SHRINCS_ROOT"
+          judge=(sudo -u sig -H env "XDG_RUNTIME_DIR=/run/user/$(id -u sig)" "PATH=/srv/sig/.elan/bin:/usr/local/bin:/usr/bin:/bin")
+          { time "${judge[@]}" python3 scripts/run.py; } 2>&1 | tee "$RUNNER_TEMP/shrincs-577/run.log"
+
+          "${judge[@]}" "SHRINCS_REVISION=$SHRINCS_REVISION" python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          result = json.loads(Path("scripts/score.json").read_text())
+          expected = {
+              "signatureBytes": 2827,
+              "algorithmBytes": 19568,
+              "verificationCycles": 565400,
+              "contractCommit": os.environ["SHRINCS_REVISION"],
+              "verified": True,
+          }
+          if result.get("score") != 189716778096 or result.get("metrics") != expected:
+              raise SystemExit(f"Unexpected result: {result}")
+          print(json.dumps(result, indent=2))
+          PY
+
+      - name: Collect the verifier report
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          results="$RUNNER_TEMP/shrincs-577"
+          mkdir -p "$results"
+
+          if sudo test -f "$SHRINCS_ROOT/scripts/score.json"; then
+            sudo cat "$SHRINCS_ROOT/scripts/score.json" > "$results/score.json"
+          fi
+          if sudo test -d "$SHRINCS_ROOT/.work"; then
+            sudo find "$SHRINCS_ROOT/.work" -maxdepth 2 -name verify.log -type f -print0 |
+              while IFS= read -r -d '' log; do
+                sudo cat "$log" > "$results/verify.log"
+              done
+          fi
+
+      - name: Upload the verifier report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: shrincs-577-result
+          path: ${{ runner.temp }}/shrincs-577/
+          if-no-files-found: ignore
+
