@@ -1,0 +1,11 @@
+-- Modified 2026-12-16 by PiHiker from matejbester PR 974, commit 92c84d219cf3. Standard kernel checks enabled.
+import ShrincsGolfCandidate.Match.SkelScheme
+import ShrincsGolfCandidate.S2795.Infra
+
+
+namespace ShrincsGolfCandidate.S2769.Bud
+
+theorem card_decodeHMsg (g : GoodDigest) {t : Nat} (ht : t < HMSG_T) :
+    (Finset.univ.filter fun a : BitVec 256 => decodeHMsg a = some (g, t)).card = g.pos.slot * HMSG_MULT := S2769.card_decodeHMsg g ht
+
+end ShrincsGolfCandidate.S2769.Bud
